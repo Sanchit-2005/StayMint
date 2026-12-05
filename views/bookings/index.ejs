@@ -16,7 +16,7 @@
 
       <div class="card booking_card">
         <div class="card-body">
-          <h5 class="card-title" style="color: #007bff;">
+          <h5 class="card-title">
             <%= booking.listing.title %>
           </h5>
 
@@ -29,7 +29,7 @@
           </p>
 
           <p class="card-text" >
-            Payment Status: <span style="color: green; font-weight: bold;"><%= booking.paymentStatus %></span>
+            Payment Status: <span class="payment-ok"><%= booking.paymentStatus %></span>
           </p>
         </div>
       </div>

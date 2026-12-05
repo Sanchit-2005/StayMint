@@ -1,18 +1,53 @@
 #filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  gap: 0.55rem;
+  overflow-x: auto;
+  padding: 0.85rem 0.15rem 1rem;
+  margin-top: 0.75rem;
+  scrollbar-width: thin;
 }
+
+#filters::-webkit-scrollbar {
+  height: 6px;
+}
+
+#filters::-webkit-scrollbar-thumb {
+  background: #d5dbeb;
+  border-radius: 999px;
+}
+
 .filter {
-  margin-right: 2rem;
+  margin-right: 0;
   opacity: 1;
+  min-width: 5.6rem;
+  text-align: center;
 }
+
 .filter i {
-  font-size: 20px;
+  font-size: 1.15rem;
+  width: 3rem;
+  height: 3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  background: #fff;
+  border: 1px solid #e6e8ee;
+  box-shadow: 0 6px 16px rgba(18, 21, 28, 0.05);
 }
+
 .filter:hover {
   opacity: 1;
   cursor: pointer;
 }
+
+.filter:hover i {
+  background: rgba(27, 78, 245, 0.1);
+  border-color: #1b4ef5;
+  color: #1b4ef5;
+}
+
 .filto {
   margin-right: 5rem;
   font-size: 20px;
@@ -20,34 +55,35 @@
 
 .filter a {
   text-decoration: none;
-  color: #0d47a1;
-}
-.filter a:hover {
-  color: #e73f1e;
+  color: #445066;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 650;
+  font-size: 0.82rem;
 }
 
-/* Responsive filters */
+.filter a p {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.filter a:hover {
+  color: #1b4ef5;
+}
+
 @media (max-width: 768px) {
-  #filters {
-    gap: 0.5rem;
-  }
-  .filter {
-    margin-right: 1rem;
-  }
   .filto {
     margin-right: 2rem;
   }
 }
 
 @media (max-width: 480px) {
-  #filters {
-    flex-direction: row;
-    gap: 0.5rem;
-  }
   .filter {
-    margin-right: 0.6rem;
-    font-size: 0.95rem;
+    min-width: 5rem;
   }
+
   .filto {
     margin-right: 0.8rem;
     font-size: 0.95rem;

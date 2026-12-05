@@ -1,6 +1,6 @@
 <% layout("/layout/boilerplate") -%>
 <body>
-    <h1>Your Favorite Listings</h1>
+    <h1 class="page-heading">Your Favorite Listings</h1>
     <% if (!favoriteListings || favoriteListings.length === 0) { %>
     <div
       class="alert alert-danger alert-dismissible fade show col-12 col-md-6 offset-md-3 mt-3"
@@ -35,14 +35,3 @@
     <% } %>
 
 </body>
-
-
-<style>
-    .card-listing .card-img-top {
-  width: 100% !important;
-  max-width: 300px;
-  height: 300px !important;
-  object-fit: cover;
-  border-radius: 10px;
-}
-</style>

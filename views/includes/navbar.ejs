@@ -1,77 +1,9 @@
-<style>
-  #search {
-    background-color: #1b4ef5;
-    color: white;
-  }
-  .btn-search {
-    display: flex;
-
-    justify-content: center;
-    align-items: center;
-    padding: 0 1rem 0 1rem;
-    border-radius: 25px;
-  }
-  .btn-search i {
-    margin-right: 1rem;
-  }
-  .search-inp {
-    border-radius: 25px;
-  }
-  .search-inp {
-    font-size: 0.8rem;
-    width: 20rem;
-    padding: 1rem 1rem 1rem 1rem;
-  }
-  .boxy {
-    margin-top: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
-  /* Responsive adjustments for navbar/search */
-  @media (max-width: 768px) {
-    .search-inp {
-      width: auto;
-      padding: 0.7rem;
-    }
-    .btn-search {
-      padding: 0.5rem 0.9rem;
-    }
-    .boxy {
-      margin-top: 0.25rem;
-      margin-bottom: 0.25rem;
-    }
-    .navbar-nav .nav-link {
-      font-size: 0.95rem;
-    }
-  }
-
-  @media (max-width: 480px) {
-    .boxy .d-flex {
-      flex-direction: column;
-      gap: 0.5rem;
-    }
-    .search-inp {
-      width: 100%;
-      padding: 0.8rem;
-    }
-    .btn-search {
-      width: 100%;
-      padding: 0.8rem;
-      border-radius: 12px;
-    }
-    .navbar-nav.ms-auto {
-      margin-top: 0.5rem;
-    }
-    .navbar-brand {
-      padding-right: 0.5rem;
-    }
-  }
-</style>
-
 <nav class="navbar navbar-expand-md bg-body-light border-bottom sticky-top">
   <div class="container-fluid">
-    <a class="navbar-brand" href="/listings"
-      ><i class="fa-brands fa-files-pinwheel"></i
-    ></a>
+    <a class="navbar-brand" href="/listings">
+      <i class="fa-brands fa-files-pinwheel"></i>
+      <span class="brand-word">StayMint</span>
+    </a>
     <button
       class="navbar-toggler"
       type="button"
@@ -94,7 +26,7 @@
           <input
             class="form-control me-2 search-inp"
             type="search"
-            placeholder="Search By Destination ,country,hotel name "
+            placeholder="Search by destination, country, hotel name"
             aria-label="Search"
             id="src"
             name="query"
@@ -107,26 +39,20 @@
       <ul class="navbar-nav ms-auto">
         <li class="nav-item">
           <a class="nav-link" href="/listings/new">
-            <i
-              class="fa-solid fa-hotel"
-              style="color: rgb(255, 212, 59); font-size: 20px"
-            ></i>
-            &nbsp; Airbnb your home
+            <i class="fa-solid fa-hotel nav-icon-hotel"></i>
+            Airbnb your home
           </a>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="/listings/mybookings">
-            <i
-              class="fa-solid fa-receipt"
-              style="color: rgb(99, 230, 190); font-size: 20px"
-            ></i
-            >Show my Bookings
+            <i class="fa-solid fa-receipt nav-icon-bookings"></i>
+            Show my Bookings
           </a>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="/listings/showMyFavorite">
-            <i class="fa-solid fa-star" style="color: rgb(208, 30, 30)"></i>My
-            Favorite
+            <i class="fa-solid fa-star nav-icon-fav"></i>
+            My Favorite
           </a>
         </li>
         <% if (!currUser) { %>

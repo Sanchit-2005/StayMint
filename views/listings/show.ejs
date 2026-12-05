@@ -3,9 +3,8 @@
 <body>
   <div class="row mb-3 mt-3 ">
     <div class="col-12 col-md-10 offset-md-1 col-lg-8 offset-lg-2">
-      <h2 class="d-flex justify-content-between align-items-center flex-wrap"><%=listedgData.title%> <i
-      class="<%= isFavorite ? 'fa-solid' : 'fa-regular' %> fa-heart"
-      style="color: rgb(208, 30, 30); font-size: 30px; cursor: pointer;"
+      <h2 class="d-flex justify-content-between align-items-center flex-wrap show-title"><%=listedgData.title%> <i
+      class="<%= isFavorite ? 'fa-solid' : 'fa-regular' %> fa-heart heart-btn"
       onclick="favoriteListing('<%= listedgData.id %>', this)"
     ></i></h2>
       
