@@ -1,39 +1,26 @@
 <% layout("/layout/boilerplate") -%>
-
-<body>
-    <%   if(bookings.length===0){ %>
-        <div class="alert alert-danger" role="alert">
-          You have no bookings yet. 
-        </div>
-      <% } %>
-  <div class="col-12 col-md-10 offset-md-1 col-lg-8 offset-lg-2 mt-5">
-    <% if(bookings.length > 0) { %>
-    <h4>All Bookings</h4>
-    <% } %>
-    <br />
-        
-    <% for(let booking of bookings) { %>
-
-      <div class="card booking_card">
-        <div class="card-body">
-          <h5 class="card-title">
-            <%= booking.listing.title %>
-          </h5>
-
-          <p class="card-text">
-            Check-in: <%= booking.checkInDate.toDateString() %>
-          </p>
-
-          <p class="card-text">
-            Check-out: <%= booking.checkOutDate.toDateString() %>
-          </p>
-
-          <p class="card-text" >
-            Payment Status: <span class="payment-ok"><%= booking.paymentStatus %></span>
-          </p>
-        </div>
+<div class="col-12 col-md-10 offset-md-1 col-lg-8 offset-lg-2 mt-5">
+  <h4>My Bookings</h4>
+  <% if (!bookings.length) { %>
+    <p class="alert alert-info" role="status">You have no bookings yet.</p>
+  <% } %>
+  <% for (const booking of bookings) { %>
+    <div class="card booking_card">
+      <div class="card-body">
+        <h5 class="card-title"><%= booking.listing?.title || booking.listingTitle || "Listing no longer available" %></h5>
+        <p class="card-text">Check-in &middot; <%= booking.checkInDate.toISOString().slice(0,10) %></p>
+        <p class="card-text">Check-out &middot; <%= booking.checkOutDate.toISOString().slice(0,10) %></p>
+        <% if (booking.amount) { %>
+          <p class="card-text">Total &middot; &#8377;<%= (booking.amount / 100).toLocaleString("en-IN") %></p>
+        <% } %>
+        <p class="card-text">Payment status &middot;
+          <span class="<%= booking.paymentStatus === "completed" ? "payment-ok" : "text-warning-emphasis" %>"><%= booking.paymentStatus %></span>
+        </p>
+        <% if (booking.paymentStatus === "pending") { %>
+          <p>This stay is unconfirmed. If you paid, refresh this page to check the payment.</p>
+          <a href="/listings/mybookings">Refresh status</a>
+        <% } %>
       </div>
-
-    <% } %>
-  </div>
-</body>
+    </div>
+  <% } %>
+</div>

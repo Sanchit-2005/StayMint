@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 const Review = require("./review.js");
+const User = require("./user");
 const ListingSchema = new Schema({
   title: {
     type: String,
@@ -11,6 +12,8 @@ const ListingSchema = new Schema({
   },
   price: {
     type: Number,
+    min: 1,
+    required: true,
   },
   image: {
     filename: {
@@ -19,7 +22,7 @@ const ListingSchema = new Schema({
     url: {
       type: String,
       default:
-        "https://images.unsplash.com/photo-1782397161807-9bab207b6d00?q=80&w=1228&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
+        "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1000&q=75",
     },
   },
   location: {
@@ -32,8 +35,7 @@ const ListingSchema = new Schema({
   reviews: [
     {
       type: Schema.Types.ObjectId,
-      ref: "Review", //* No need to require the model here
-      //* fakt model ch nav barobar  asl pahije
+      ref: "Review",
     },
   ],
 
@@ -55,21 +57,21 @@ const ListingSchema = new Schema({
       "Tiny House",
       "Top of world",
       "Amazing Pool",
-      "All"
+      "All",
     ],
     default: "Trending",
   },
-  bookings:{
-    type:Schema.Types.ObjectId,
-    ref:"Booking"
-  }
-
 });
 
 ListingSchema.post("findOneAndDelete", async (listing) => {
   if (listing) {
-    await Review.deleteMany({ _id: { $in: listing.reviews } });
-    console.log("deletd the review after deleting the listing ");
+    await Promise.all([
+      Review.deleteMany({ _id: { $in: listing.reviews } }),
+      User.updateMany(
+        { favoriteListings: listing._id },
+        { $pull: { favoriteListings: listing._id } },
+      ),
+    ]);
   }
 });
 

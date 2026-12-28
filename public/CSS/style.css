@@ -17,7 +17,7 @@
 html,
 body {
   height: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -121,9 +121,10 @@ main {
 }
 
 .search-inp {
+  min-width: 0;
   border-radius: 999px;
   font-size: 0.9rem;
-  width: 22rem;
+  width: clamp(12rem, 21vw, 22rem);
   max-width: 100%;
   padding: 0.85rem 1.1rem;
   border: 1px solid var(--line);
@@ -408,6 +409,15 @@ form.needs-validation {
   font-weight: 700;
 }
 
+.was-validated fieldset:invalid + .invalid-feedback {
+  display: block;
+}
+
+@media (max-width: 1199px) {
+  .search-inp { flex: 1; }
+  .navbar-collapse { max-height: 75vh; overflow-y: auto; }
+}
+
 @media (max-width: 1024px) {
   .show-hotel .card-img-top {
     height: 42vh;
@@ -460,6 +470,7 @@ form.needs-validation {
   }
 
   .search-inp {
+    flex: auto;
     width: 100%;
     padding: 0.8rem;
   }

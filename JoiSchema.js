@@ -1,32 +1,28 @@
 const Joi = require("joi");
+const Listing = require("./models/listing");
 
-
+const text = Joi.string().trim().required();
 
 module.exports.schema = Joi.object({
   listing: Joi.object({
-    title: Joi.string().required(),
-    description: Joi.string().required(),
-    image: Joi.object({
-      filename: Joi.string().allow("", null),
-      url: Joi.string().allow("", null),
-    }),
-
-    price: Joi.number().min(0).required(),
-    location: Joi.string().required(),
-    country: Joi.string().required(),
-     category: Joi.string().required()
+    title: text,
+    description: text,
+    price: Joi.number().min(1).multiple(0.01).required(),
+    location: text,
+    country: text,
+    category: text.valid(...Listing.schema.path("category").enumValues),
   }).required(),
+}).required();
 
-});
+module.exports.reviewJoiSchema = Joi.object({
+  review: Joi.object({
+    rating: Joi.number().integer().min(1).max(5).required(),
+    comment: text,
+  }).required(),
+}).required();
 
-//* reviews schema for server side validation
-
-module.exports.reviewJoiSchema=Joi.object({
-  review: Joi.object(
-    //* je pan request yenar tyach review object asaylach pahije
-    { rating: Joi.number().required().min(1).max(5) ,
-      comment:Joi.string().required()
-
-    },
-  ).required(),
-});
+module.exports.signupSchema = Joi.object({
+  username: text,
+  email: text.email({ tlds: { allow: false } }),
+  password: Joi.string().pattern(/\S/).required(),
+}).required();

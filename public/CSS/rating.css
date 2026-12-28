@@ -124,6 +124,10 @@
   opacity: 0;
 }
 
+.starability-heartbeat:not(:has(input:checked, input:focus, label:hover)) > label {
+  background-position: 0 0;
+}
+
 .starability-heartbeat > input:checked ~ label,
 .starability-heartbeat > input:focus ~ label {
   background-position: 0 0;

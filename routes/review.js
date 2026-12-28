@@ -1,31 +1,10 @@
-const express = require("express");
-const router = express.Router({ mergeParams: true });
-const asyncWrap = require("../utils/asyncWrap.js");
-const { schema: listingSchema, reviewJoiSchema } = require("../JoiSchema.js");
-const listingController = require("../controllers/listings");
-const reviewController = require("../controllers/reviews");
-const { isLoggin } = require("../middleware.js");
-const {
-  saveRedirectTo,
-  checkOwner,
-  validateListing,
-  validateReview,
-  checkReviewAuthor,
-} = require("../middleware.js");
-//*for post an reviews
-router.post(
-  "/",
-  isLoggin,
-  validateReview,
-  asyncWrap(reviewController.createNewReview),
-);
+const router = require("express").Router({ mergeParams: true });
+const reviews = require("../controllers/reviews");
+const { isLoggin, checkReviewAuthor, validateReview, validId } = require("../middleware");
 
-//* for delete an review
-router.delete(
-  "/:review_id",
-  isLoggin,
-  checkReviewAuthor,
-  asyncWrap(reviewController.destroyReview),
-);
+router.use((req, res, next) => validId(req, res, next, req.params.listing_id));
+router.param("review_id", validId);
+router.post("/", isLoggin, validateReview, reviews.createNewReview);
+router.delete("/:review_id", isLoggin, checkReviewAuthor, reviews.destroyReview);
 
-module.exports=router;
+module.exports = router;

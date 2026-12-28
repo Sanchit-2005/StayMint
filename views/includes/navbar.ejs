@@ -1,4 +1,4 @@
-<nav class="navbar navbar-expand-md bg-body-light border-bottom sticky-top">
+<nav class="navbar navbar-expand-xl bg-body-light border-bottom sticky-top">
   <div class="container-fluid">
     <a class="navbar-brand" href="/listings">
       <i class="fa-brands fa-files-pinwheel"></i>
@@ -29,7 +29,7 @@
             placeholder="Search by destination, country, hotel name"
             aria-label="Search"
             id="src"
-            name="query"
+            name="query" maxlength="150" value="<%= typeof searchTerm === 'string' ? searchTerm : '' %>"
           />
           <button class="btn btn-search" type="submit" id="search">
             <i class="fa-solid fa-magnifying-glass"></i> Search
@@ -40,19 +40,19 @@
         <li class="nav-item">
           <a class="nav-link" href="/listings/new">
             <i class="fa-solid fa-hotel nav-icon-hotel"></i>
-            Airbnb your home
+            List your hotel
           </a>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="/listings/mybookings">
             <i class="fa-solid fa-receipt nav-icon-bookings"></i>
-            Show my Bookings
+            My Bookings
           </a>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="/listings/showMyFavorite">
             <i class="fa-solid fa-star nav-icon-fav"></i>
-            My Favorite
+            My Favorites
           </a>
         </li>
         <% if (!currUser) { %>
@@ -68,10 +68,9 @@
 
         <% if (currUser) { %>
         <li class="nav-item">
-          <i><%= %></i>
-          <a class="nav-link" href="/logout"
-            >Logout <i class="fa-solid fa-right-from-bracket"></i
-          ></a>
+          <form action="/logout" method="POST">
+            <button class="nav-link" type="submit">Logout <i class="fa-solid fa-right-from-bracket"></i></button>
+          </form>
         </li>
         <% } %>
       </ul>

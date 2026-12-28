@@ -1,113 +1,141 @@
-if (process.env.NODE_ENV != "production") {
-  require("dotenv").config();
+if (require.main === module && process.env.NODE_ENV !== "production") {
+  require("dotenv").config({ quiet: true });
 }
 
 const express = require("express");
-const app = express();
-const port = 3000;
 const mongoose = require("mongoose");
-const Listing = require("./models/listing");
 const methodOverride = require("method-override");
 const ejsMate = require("ejs-mate");
-const path = require("path");
-const asyncWrap = require("./utils/asyncWrap.js");
-const ExpressError = require("./utils/expressError.js");
-const { schema: listingSchema, reviewJoiSchema } = require("./JoiSchema.js");
-const Review = require("./models/review");
+const path = require("node:path");
 const session = require("express-session");
 const MongoStore = require("connect-mongo").default;
-const flash = require("connect-flash");
-const User = require("./models/user");
-const LocalStrategy = require("passport-local").Strategy;
 const passport = require("passport");
-const { isLoggin } = require("./middleware");
-const listingsRouter = require("./routes/listing.js");
-const reviewsRouter = require("./routes/review.js");
-const userRouter = require("./routes/user.js");
-const {
-  saveRedirectTo,
-  checkOwner,
-  validateListing,
-  validateReview,
-  checkReviewAuthor,
-} = require("./middleware");
-const listingController = require("./controllers/listings");
-const reviewController = require("./controllers/reviews");
-const userController = require("./controllers/users");
-
-const store = MongoStore.create({
-  mongoUrl: process.env.ATLASDB_URL,
-  crypto: {
-    secret: process.env.SECRET,
-  },
-  touchAfter: 24 * 60 * 60,
-});
-
-const sessionOption = {
-  store: store,
-  secret: process.env.SECRET,
-  resave: false,
-  saveUninitialized: true,
-
-  cookie: {
-    httpOnly: true,
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    expire: Date.now() + 7 * 24 * 60 * 60 * 1000,
-  },
-};
-
-app.use(methodOverride("_method"));
-app.use(express.json());
-app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "views"));
-app.use(express.urlencoded({ extended: true }));
-app.engine("ejs", ejsMate);
-app.use(express.static(path.join(__dirname, "public")));
-app.use(session(sessionOption));
-app.use(flash());
-
-app.use(passport.initialize());
-app.use(passport.session());
+const LocalStrategy = require("passport-local").Strategy;
+const multer = require("multer");
+const User = require("./models/user");
+const Booking = require("./models/booking");
+const ExpressError = require("./utils/expressError");
+const listingsRouter = require("./routes/listing");
+const reviewsRouter = require("./routes/review");
+const userRouter = require("./routes/user");
+const { createGateway } = require("./paymentGateway");
 
 passport.use(new LocalStrategy(User.authenticate()));
 passport.serializeUser(User.serializeUser());
 passport.deserializeUser(User.deserializeUser());
-app.use((req, res, next) => {
-  res.locals.success = req.flash("success");
-  res.locals.fail = req.flash("fail");
-  res.locals.error = req.flash("error");
-  res.locals.currUser = req.user;
-  next();
-});
 
-main()
-  .then(() => console.log("Connected to MongoDB Atlas"))
-  .catch((err) => console.log(err));
+function createApp({ secret, store, gateway = createGateway() }) {
+  const app = express();
+  app.set("gateway", gateway);
+  app.set("view engine", "ejs");
+  app.set("views", path.join(__dirname, "views"));
+  app.engine("ejs", ejsMate);
+  app.use(express.static(path.join(__dirname, "public")));
+  app.use(methodOverride("_method"));
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+  app.use(
+    session({
+      store,
+      secret,
+      resave: false,
+      saveUninitialized: false,
+      cookie: { httpOnly: true, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000 },
+    }),
+  );
 
-async function main() {
-  console.log(process.env.ATLASDB_URL);
-  await mongoose.connect(process.env.ATLASDB_URL);
+  app.use(passport.initialize());
+  app.use(passport.session());
+  app.use((req, res, next) => {
+    // Reading an empty flash queue should not create a session for every visitor.
+    const messages = req.session.flash || {};
+    delete req.session.flash;
+    res.locals.success = messages.success || [];
+    res.locals.fail = messages.fail || [];
+    res.locals.error = messages.error || [];
+    res.locals.currUser = req.user;
+    req.flash = (type, message) => {
+      const queue = (req.session.flash ??= {});
+      (queue[type] ??= []).push(message);
+    };
+    next();
+  });
+
+  app.get("/", (req, res) => res.redirect("/listings"));
+  app.use("/listings", require("./routes/payments"));
+  app.use("/listings", listingsRouter);
+  app.use("/listings/:listing_id/reviews", reviewsRouter);
+  app.use("/", userRouter);
+  app.use((req, res, next) => next(new ExpressError(404, "Page not found.")));
+
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    let status = 500;
+    let message = "Something went wrong. Please try again.";
+    if (err instanceof ExpressError) {
+      status = err.statusCode;
+      message = err.message;
+    } else if (err instanceof multer.MulterError) {
+      status = 400;
+      message = err.message;
+    } else if (err.status >= 400 && err.status < 500) {
+      status = err.status;
+      message = "Invalid request.";
+    } else {
+      console.error("Request failed", req.method, err.name || "Error");
+    }
+
+    res.status(status);
+    if (
+      res.locals.jsonRoute ||
+      req.is("application/json") ||
+      req.accepts(["html", "json"]) === "json"
+    ) {
+      return res.json({ success: false, message });
+    }
+    // Body parsing and session errors can occur before flash messages are loaded.
+    res.render("listings/error", {
+      success: [],
+      fail: [],
+      error: [],
+      currUser: req.user,
+      message,
+    });
+  });
+  return app;
 }
 
-app.use("/listings", listingsRouter);
-app.use("/listings/:listing_id/reviews", reviewsRouter);
-app.use("/", userRouter);
+async function start({ env = process.env, gateway = createGateway(env), host } = {}) {
+  const { ATLASDB_URL, SECRET, PORT = 3000 } = env;
+  if (!ATLASDB_URL || !SECRET) {
+    throw new Error("Set ATLASDB_URL and SECRET before starting StayMint.");
+  }
+  await mongoose.connect(ATLASDB_URL);
+  const store = MongoStore.create({
+    client: mongoose.connection.getClient(),
+    crypto: { secret: SECRET },
+    touchAfter: 24 * 60 * 60,
+  });
+  await Promise.all([store.collectionP, Booking.init(), User.init()]);
+  const app = createApp({ secret: SECRET, store, gateway });
+  return new Promise((resolve, reject) => {
+    const server = app.listen({ port: Number(PORT), host }, (error) => {
+      if (error) return reject(error);
+      console.log("StayMint is listening on port", server.address().port);
+      resolve(server);
+    });
+  });
+}
 
+if (require.main === module) {
+  start().catch(async (error) => {
+    console.error(
+      "StayMint could not start.",
+      !process.env.ATLASDB_URL || !process.env.SECRET ? error.message : error.code || error.name,
+    );
+    await mongoose.disconnect();
+    process.exitCode = 1;
+  });
+}
 
-app.get("/listings/book", (req, res) => {
-  res.send("booked the listing");
-});
-
-// //* if we reach to wrong route
-app.all("/{*splat}", (req, res, next) => {
-  next(new ExpressError(404, "Page not found"));
-});
-
-app.use((err, req, res, next) => {
-  let { status = 500, message = "Something went wrong" } = err;
-  res.status(status).render("./listings/error.ejs", { message });
-});
-
-app.listen(port, (req, res) => {
-  console.log("listing on port 3000");
-});
+module.exports = { createApp, start };

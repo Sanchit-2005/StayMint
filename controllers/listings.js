@@ -1,144 +1,162 @@
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
 const User = require("../models/user");
+const images = require("../cloudConfig");
+const ExpressError = require("../utils/expressError");
+const { today, MAX_NIGHTS } = require("../utils/stay");
+const { refreshExpired } = require("./paymentsTracking");
 
-module.exports.index = async (req, res) => {
-  let category = req.query.category;
-  let filter = {};
-  if (category) {
-    filter.category = category;
+const categories = Listing.schema.path("category").enumValues;
+
+exports.index = async (req, res) => {
+  const { category } = req.query;
+  if (category && !categories.includes(category)) {
+    throw new ExpressError(400, "Unknown listing category.");
   }
-  let listingInfo = await Listing.find(filter);
-  if (listingInfo.length === 0) {
-    req.flash("fail", `No listing found for  ${category} ! `);
-    return res.redirect("/listings");
-  }
-  // console.log(listingInfo);
+  const filter = category && category !== "All" ? { category } : {};
+  const listingInfo = await Listing.find(filter);
   res.render("listings/index", { listingInfo });
 };
 
-module.exports.renderNewForm = (req, res) => {
-  res.render("listings/new");
+exports.search = async (req, res) => {
+  const { query } = req.query;
+  if (query == null || query === "") return res.redirect("/listings");
+  if (typeof query !== "string" || query.length > 150) {
+    throw new ExpressError(400, "Enter one search term of up to 150 characters.");
+  }
+  const term = query.trim();
+  if (!term) return res.redirect("/listings");
+  const literal = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  const listingInfo = await Listing.find({
+    $or: [{ title: literal }, { location: literal }, { country: literal }],
+  });
+  res.render("listings/index", { listingInfo, searchTerm: term });
 };
 
-module.exports.showListing = async (req, res) => {
-  let { id } = req.params;
+exports.showListing = async (req, res) => {
+  const listing = await Listing.findById(req.params.id)
+    .populate({ path: "reviews", populate: { path: "reviewAuthor", select: "username" } })
+    .populate("owner", "username");
+  if (!listing) throw new ExpressError(404, "Listing not found.");
+  const isFavorite = req.user?.favoriteListings.some((id) => id.equals(listing._id)) ?? false;
+  res.render("listings/show", { listing, isFavorite });
+};
 
-  // console.log(id);
-  const listedgData = await Listing.findById(id)
-    .populate({ path: "reviews", populate: { path: "reviewAuthor" } })
-    .populate("owner");
-  if (!listedgData) {
-    req.flash("fail", "cannot found the listing");
-    return res.redirect("/listings");
+exports.renderNewForm = (req, res) => res.render("listings/new", { categories });
+
+exports.addNewListing = async (req, res) => {
+  const image = await images.saveImage(req.file);
+  try {
+    const listing = new Listing({ ...req.body.listing, owner: req.user._id });
+    if (image) listing.image = image;
+    await listing.save();
+  } catch (err) {
+    await images.removeImage(image?.filename);
+    throw err;
   }
-  let isFavorite = false;
+  req.flash("success", "Listing added.");
+  res.redirect("/listings");
+};
 
-if (req.user) {
-  isFavorite = req.user.favoriteListings.some((favId) =>
-    favId.equals(listedgData._id)
+exports.renderEditForm = (req, res) => {
+  res.render("listings/edit", { listing: req.listing, categories });
+};
+
+exports.updateListing = async (req, res) => {
+  const changes = req.body.listing;
+  const image = await images.saveImage(req.file);
+  if (image) changes.image = image;
+  let previous;
+  try {
+    previous = await Listing.findOneAndUpdate(
+      { _id: req.params.id, owner: req.user._id },
+      { $set: changes },
+      { runValidators: true },
+    );
+    if (!previous) throw new ExpressError(404, "Listing not found.");
+  } catch (err) {
+    await images.removeImage(image?.filename);
+    throw err;
+  }
+  if (image) await images.removeImage(previous.image?.filename);
+  req.flash("success", "Listing updated.");
+  res.redirect("/listings/" + req.params.id);
+};
+
+exports.destroyListing = async (req, res) => {
+  const listing = req.listing._id;
+  await refreshExpired({ listing }, req.app.get("gateway"));
+  if (
+    await Booking.exists({
+      listing,
+      $or: [
+        { paymentStatus: "pending" },
+        { paymentStatus: "completed", checkOutDate: { $gt: new Date(today()) } },
+      ],
+    })
+  ) {
+    throw new ExpressError(
+      409,
+      "This listing has an active checkout or an upcoming or ongoing stay.",
+    );
+  }
+  const removed = await Listing.findOneAndDelete({
+    _id: listing,
+    owner: req.user._id,
+    __v: req.listing.__v ?? null,
+  });
+  if (!removed)
+    throw new ExpressError(409, "The listing changed during deletion. Refresh and try again.");
+  await images.removeImage(removed.image?.filename);
+  req.flash("success", "Listing deleted.");
+  res.redirect("/listings");
+};
+
+exports.renderBookingPage = async (req, res) => {
+  const listingData = await Listing.findById(req.params.id);
+  if (!listingData) throw new ExpressError(404, "Listing not found.");
+  if (!(listingData.price >= 1))
+    throw new ExpressError(409, "This stay has no valid nightly price.");
+  res.render("listings/booking", { listingData, today: today(), maxNights: MAX_NIGHTS });
+};
+
+exports.favoriteListing = async (req, res) => {
+  const listing = await Listing.findById(req.params.id).select("_id");
+  if (!listing) throw new ExpressError(404, "Listing not found.");
+  const id = listing._id;
+  // Toggle once in MongoDB, even if two tabs update the same account.
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    [
+      {
+        $set: {
+          favoriteListings: {
+            $let: {
+              vars: { current: { $ifNull: ["$favoriteListings", []] } },
+              in: {
+                $cond: [
+                  { $in: [id, "$$current"] },
+                  { $setDifference: ["$$current", [id]] },
+                  { $concatArrays: ["$$current", [id]] },
+                ],
+              },
+            },
+          },
+        },
+      },
+    ],
+    { new: true },
   );
-}
-  // console.log(listedgData);
-  res.render("listings/show", { listedgData,isFavorite });
-};
-
-module.exports.addNewListing = async (req, res, next) => {
-  // console.log(req.user);
-  let filename = req.file.filename;
-  let url = req.file.path;
-  let listing = req.body.listing;
-
-  listing.owner = req.user._id;
-  const list = new Listing(listing);
-  list.image = { filename, url };
-  // console.log(list);
-  await list.save();
-  req.flash("success", "Added the new listing");
-  res.redirect("/listings");
-};
-
-module.exports.renderEditForm = async (req, res) => {
-  let { id } = req.params;
-  // console.log(id);
-
-  let listing = await Listing.findById(id);
-
-  // console.log(Hoteldata);
-  res.render("listings/edit", { listing });
-};
-
-module.exports.updateListing = async (req, res) => {
-  const { id } = req.params;
-  let updateListing = await Listing.findByIdAndUpdate(id, req.body.listing);
-  if (typeof req.file !== "undefined") {
-    let filename = req.file.filename;
-    let url = req.file.path;
-    updateListing.image = { filename, url };
-    updateListing.save();
-  }
-
-  req.flash("success", "updated the listing");
-  res.redirect(`/listings/${id}`);
-};
-
-module.exports.destroyListing = async (req, res) => {
-  const { id } = req.params;
-  await Listing.findByIdAndDelete(id).then((res) => {
-    // console.log("deleted the listing");
+  if (!user) throw new ExpressError(401, "Please log in again.");
+  const isFavorite = user.favoriteListings.some((saved) => saved.equals(id));
+  res.json({
+    success: true,
+    isFavorite,
+    message: isFavorite ? "Added to favorites" : "Removed from favorites",
   });
-
-  req.flash("success", "deleted  the listing");
-  res.redirect("/listings");
 };
 
-module.exports.renderBookingPage = async (req, res) => {
-  const { id } = req.params;
-  let listing = await Listing.findById(id);
-  if (!listing) {
-    req.flash("fail", "cannot found the listing");
-    return res.redirect("/listings");
-  }
-  let listingData = await listing.populate("owner");
-  res.render("listings/booking", { listingData });
-};
-
-module.exports.addBooking = async (req, res) => {
-  const { id } = req.params;
-  const listing = await Listing.findById(id);
-  const book = req.body.bookings;
-  
-  let newBooking = new Booking({
-    ...book,
-    listing: listing._id,
-    user: req.user._id,
-  });
-  newBooking.paymentStatus = "completed";
-  await newBooking.save();
-
-  req.flash("success", "Booking Completed");
-  res.redirect(`/listings/${id}`);
-};
-
-module.exports.favoriteListing = async (req, res) => {
-  const { id } = req.params;
-  const user = await User.findById(req.user._id);
-  const listing = await Listing.findById(id);
-  const index = user.favoriteListings.indexOf(listing._id);
-  if (index === -1) {
-    user.favoriteListings.push(listing._id);
-    await user.save();
-    return res.json({ message: "Added to favorites" });
-  } else {
-    user.favoriteListings.splice(index, 1);
-    await user.save();
-    return res.json({ message: "Removed from favorites" });
-  }
-};
-
-
-module.exports.showMyFavoriteListings = async (req, res) => {
-  const user = await User.findById(req.user._id).populate("favoriteListings");
-  const favoriteListings = user.favoriteListings;
-  res.render("listings/myFavoriteListings", { favoriteListings });
+exports.showMyFavoriteListings = async (req, res) => {
+  await req.user.populate("favoriteListings");
+  res.render("listings/myFavoriteListings", { favoriteListings: req.user.favoriteListings });
 };

@@ -1,69 +1,77 @@
+const mongoose = require("mongoose");
 const Listing = require("./models/listing");
-const { schema: listingSchema, reviewJoiSchema } = require("./JoiSchema.js");
-const session = require("express-session");
-const flash = require("connect-flash");
-const ExpressError = require("./utils/expressError.js");
-const Review = require("./models/review.js");
+const Review = require("./models/review");
+const { schema, reviewJoiSchema } = require("./JoiSchema");
+const ExpressError = require("./utils/expressError");
 
-module.exports.isLoggin = (req, res, next) => {
-  if (!req.isAuthenticated()) {
-    req.flash("fail", "you must be login first   ");
-       req.session.redirectTo = req.originalUrl;  
-   
-  return res.redirect("/login");
+exports.jsonRoute = (req, res, next) => {
+  res.locals.jsonRoute = true;
+  next();
+};
+
+exports.validId = (req, res, next, id) => {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new ExpressError(404, "Page not found.");
   }
   next();
 };
 
-module.exports.saveRedirectTo = (req, res, next) => {
-  if (req.session.redirectTo) {
-    res.locals.redirectTo = req.session.redirectTo;
-  }     
+exports.isLoggin = (req, res, next) => {
+  if (req.isAuthenticated()) return next();
+
+  // After login, return to a page the browser can open with GET.
+  const { id, listing_id } = req.params;
+  let destination = "/listings";
+  if (req.method === "GET") destination = req.originalUrl;
+  else if (listing_id || id) destination = "/listings/" + (listing_id || id);
+  if (req.path.endsWith("/payments")) destination = "/listings/book/" + id;
+  if (req.path === "/verify-payment") destination = "/listings/mybookings";
+  req.session.redirectTo = destination;
+  req.flash("fail", "Please log in to continue.");
+  if (res.locals.jsonRoute || req.is("application/json")) {
+    return res.status(401).json({ success: false, message: "Please log in to continue." });
+  }
+  res.redirect("/login");
+};
+
+exports.saveRedirectTo = (req, res, next) => {
+  const destination = req.session.redirectTo;
+  if (destination && /^\/listings(?:[/?]|$)/.test(destination)) {
+    res.locals.redirectTo = destination;
+  }
   next();
 };
 
-module.exports.checkOwner=async(req,res,next)=>{
-  let {id}=req.params;
-  let listing=await Listing.findById(id);
-  console.log(listing.owner,res.locals.currUser._id);
-  if(!listing.owner.equals(res.locals.currUser._id)){
-    req.flash("fail","you are not authorized to do this action");
-    return res.redirect(`/listings/${id}`);
+exports.checkOwner = async (req, res, next) => {
+  const listing = await Listing.findById(req.params.id);
+  if (!listing) throw new ExpressError(404, "Listing not found.");
+  if (!listing.owner?.equals(req.user._id)) {
+    throw new ExpressError(403, "Only the host can change this listing.");
   }
+  req.listing = listing;
   next();
+};
 
+function validate(schema) {
+  return (req, res, next) => {
+    const { error, value } = schema.validate(req.body);
+    if (error) throw new ExpressError(400, error.message);
+    req.body = value;
+    next();
+  };
 }
 
+exports.validateListing = validate(schema);
+exports.validateReview = validate(reviewJoiSchema);
 
-module.exports.validateListing = (req, res, next) => {
-  let { error } = listingSchema.validate(req.body);
-  if (error) {
-    let errMsg = error.details.map((el) => el.message).join(", ");
-    throw new ExpressError(400, errMsg);
+exports.checkReviewAuthor = async (req, res, next) => {
+  const { listing_id, review_id } = req.params;
+  const review = await Review.findById(review_id);
+  if (!review || !(await Listing.exists({ _id: listing_id, reviews: review_id }))) {
+    throw new ExpressError(404, "Review not found for this listing.");
+  }
+  if (!review.reviewAuthor?.equals(req.user._id)) {
+    throw new ExpressError(403, "Only the author can delete this review.");
   }
   next();
 };
-
-
-module.exports.validateReview = (req, res, next) => {
-  let { error } = reviewJoiSchema.validate(req.body);
-  if (error) {
-    let errMsg = error.details.map((el) => el.message).join(", ");
-    throw new ExpressError(400, errMsg);
-  }
-  next();
-};
-
-
-
-module.exports.checkReviewAuthor=async(req,res,next)=>{
-  let {listing_id,review_id}=req.params;
-  let review=await Review.findById( review_id);
-  
-  if(!review.reviewAuthor.equals(res.locals.currUser._id)){
-    req.flash("fail","you are not allowed to delete the review");
-    return res.redirect(`/listings/${listing_id}`);
-  }
-  next();
-
-}
